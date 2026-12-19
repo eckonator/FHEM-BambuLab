@@ -4,7 +4,7 @@ FHEM-Modul für **Bambu Lab 3D-Drucker** – verbindet sich direkt über die lok
 
 > Entwickelt für: **Bambu Lab P1S / P1P** (andere Modelle mit modellspezifischen Einschränkungen)  
 > Funktional angelehnt an die Home-Assistant-Integration [ha-bambulab](https://github.com/greghesp/ha-bambulab)  
-> **Status:** Version 1.0.1. Getestet mit einer Offline-Testsuite (MQTT-Protokoll, Status-Deltas, Befehle, Cloud-Login, Kamera gegen nachgebaute Server). Der Praxistest am echten Drucker läuft noch, Rückmeldungen per Issue sind willkommen.
+> **Status:** Version 1.0.2. Getestet mit einer Offline-Testsuite (MQTT-Protokoll, Status-Deltas, Befehle, Cloud-Login, Kamera gegen nachgebaute Server). Der Praxistest am echten Drucker läuft noch, Rückmeldungen per Issue sind willkommen.
 
 ---
 

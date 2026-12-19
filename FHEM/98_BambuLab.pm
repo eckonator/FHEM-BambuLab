@@ -31,7 +31,7 @@ use Encode ();
 
 use vars qw(%defs %attr %readyfnlist $init_done $readingFnAttributes);
 
-my $BambuLab_VERSION = "1.0.1";
+my $BambuLab_VERSION = "1.0.2";
 my $BambuLab_json;
 
 # serial number prefix => model
@@ -282,6 +282,7 @@ sub BambuLab_Open {
   $hash->{nextOpenDelay} = $hash->{helper}{authFail} ? 300 : 30;
   $hash->{helper}{mqtt} = 'tcp';
   $hash->{helper}{connectStart} = gettimeofday();
+  delete($hash->{DevIoJustClosed});    # else DevIo_OpenDev silently does nothing after a drop
 
   return DevIo_OpenDev($hash, $reopen, \&BambuLab_DoInit, sub {
     my ($h, $err) = @_;
