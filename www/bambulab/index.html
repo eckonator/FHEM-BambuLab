@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Bambu Lab | 3D-Drucker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-deep:     #04070a;
+      --bg-card:     rgba(12, 20, 26, 0.84);
+      --accent:      #19d27a;               /* Bambu-Grün */
+      --accent-dim:  rgba(25, 210, 122, 0.13);
+      --accent-glow: rgba(25, 210, 122, 0.32);
+      --nozzle:      #ff8a3d;
+      --nozzle-dim:  rgba(255, 138, 61, 0.14);
+      --bed:         #ff5d73;
+      --bed-dim:     rgba(255, 93, 115, 0.13);
+      --chamber:     #b48cff;
+      --fan:         #4cc3ff;
+      --fan-dim:     rgba(76, 195, 255, 0.13);
+      --warn:        #ffcc44;
+      --danger:      #ff4455;
+      --text-1:      #e7f1ee;
+      --text-2:      rgba(231, 241, 238, 0.52);
+      --text-3:      rgba(231, 241, 238, 0.24);
+      --border:      rgba(25, 210, 122, 0.13);
+    }
+
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    html { height:100%; }
+    body { font-family:'DM Sans',sans-serif; background:var(--bg-deep); color:var(--text-1); min-height:100vh; overflow-x:hidden; }
+    button { font-family:inherit; }
+
+    /* ── BACKGROUND ── */
+    .scene { position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; }
+    .scene-gradient {
+      position:absolute; inset:0;
+      background:
+        radial-gradient(ellipse 60% 45% at 50% -5%, rgba(25,210,122,.09) 0%, transparent 58%),
+        radial-gradient(ellipse 40% 30% at 12% 25%, rgba(255,138,61,.05) 0%, transparent 50%),
+        radial-gradient(ellipse 35% 28% at 88% 72%, rgba(76,195,255,.04) 0%, transparent 46%),
+        linear-gradient(175deg, #04070a 0%, #08141a 55%, #04090c 100%);
+    }
+    .scene-grid {
+      position:absolute; inset:0; opacity:.5;
+      background-image:
+        linear-gradient(rgba(25,210,122,.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(25,210,122,.025) 1px, transparent 1px);
+      background-size:28px 28px;
+      mask-image:radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 80%);
+    }
+
+    /* ── SHELL ── */
+    .app { position:relative; z-index:1; max-width:460px; margin:0 auto; padding:28px 16px 56px; min-height:100vh; }
+    .header { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:22px; }
+    .brand-name { font-family:'Cormorant Garamond',serif; font-size:28px; font-weight:300; letter-spacing:.16em; text-transform:uppercase; line-height:1; }
+    .brand-tag  { font-size:9px; font-weight:500; letter-spacing:.32em; text-transform:uppercase; color:var(--accent); margin-top:5px; opacity:.85; }
+    .hdr-actions { display:flex; gap:8px; padding-top:4px; }
+    .icon-btn {
+      width:38px; height:38px; border-radius:50%;
+      background:rgba(25,210,122,.07); border:1px solid var(--border); color:var(--text-2);
+      display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:15px;
+      backdrop-filter:blur(14px); transition:all .22s;
+    }
+    .icon-btn:hover, .icon-btn.active { background:rgba(25,210,122,.16); border-color:rgba(25,210,122,.45); color:var(--accent); }
+    .icon-btn.spinning span { display:inline-block; animation:spin 1s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+
+    /* ── TABS ── */
+    .tab-bar { display:flex; gap:6px; margin-bottom:18px; background:rgba(255,255,255,.03); border:1px solid var(--border); border-radius:14px; padding:4px; }
+    .tab-btn { flex:1; padding:9px 0; border:none; border-radius:10px; background:transparent; color:var(--text-2); font-size:12px; font-weight:500; letter-spacing:.08em; text-transform:uppercase; cursor:pointer; transition:all .2s; }
+    .tab-btn.active { background:var(--accent-dim); color:var(--accent); }
+
+    /* ── SETTINGS ── */
+    .settings-panel { overflow:hidden; max-height:0; transition:max-height .38s ease, margin .38s ease; }
+    .settings-panel.open { max-height:420px; margin-bottom:18px; }
+    .settings-inner { background:var(--bg-card); border:1px solid var(--border); border-radius:18px; padding:16px; display:grid; gap:12px; backdrop-filter:blur(20px); }
+    .field-label { display:block; font-size:10px; font-weight:500; letter-spacing:.18em; text-transform:uppercase; color:var(--text-2); margin-bottom:6px; }
+    .field-input { width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:rgba(0,0,0,.3); color:var(--text-1); font-family:inherit; font-size:14px; outline:none; }
+    .field-input:focus { border-color:rgba(25,210,122,.5); }
+    .field-hint { font-size:11px; color:var(--text-3); margin-top:5px; line-height:1.4; }
+
+    /* ── CARDS ── */
+    .card { background:var(--bg-card); border:1px solid var(--border); border-radius:20px; padding:18px; margin-bottom:14px; backdrop-filter:blur(20px); }
+    .card-title { font-size:10px; font-weight:600; letter-spacing:.22em; text-transform:uppercase; color:var(--text-2); margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .card-title .aside { font-weight:400; letter-spacing:.04em; text-transform:none; color:var(--text-3); font-size:11px; }
+
+    /* ── STATUS CHIPS ── */
+    .status-row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+    .chip { display:flex; align-items:center; gap:7px; padding:7px 12px; border-radius:999px; font-size:12px; font-weight:500; border:1px solid var(--border); background:rgba(255,255,255,.03); color:var(--text-2); }
+    .chip .dot { width:7px; height:7px; border-radius:50%; background:var(--text-3); }
+    .chip.ok    { color:var(--accent); border-color:rgba(25,210,122,.35); } .chip.ok .dot { background:var(--accent); box-shadow:0 0 8px var(--accent-glow); }
+    .chip.run   { color:var(--accent); border-color:rgba(25,210,122,.35); } .chip.run .dot { background:var(--accent); animation:pulse 1.6s ease-in-out infinite; }
+    .chip.warn  { color:var(--warn); border-color:rgba(255,204,68,.35); } .chip.warn .dot { background:var(--warn); }
+    .chip.err   { color:var(--danger); border-color:rgba(255,68,85,.4); } .chip.err .dot { background:var(--danger); }
+    .chip.btn   { cursor:pointer; }
+    @keyframes pulse { 50% { opacity:.3; } }
+
+    /* ── HERO / PROGRESS ── */
+    .hero { display:grid; grid-template-columns:150px 1fr; gap:18px; align-items:center; }
+    .ring-wrap { position:relative; width:150px; height:150px; }
+    .ring-wrap svg { width:150px; height:150px; transform:rotate(-90deg); }
+    .ring-bg { fill:none; stroke:rgba(255,255,255,.06); stroke-width:10; }
+    .ring-fg { fill:none; stroke:var(--accent); stroke-width:10; stroke-linecap:round; transition:stroke-dashoffset .8s ease; filter:drop-shadow(0 0 6px var(--accent-glow)); }
+    .ring-fg.paused { stroke:var(--warn); filter:none; }
+    .ring-fg.failed { stroke:var(--danger); filter:none; }
+    .ring-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+    .ring-pct { font-family:'Cormorant Garamond',serif; font-size:44px; font-weight:300; line-height:1; }
+    .ring-pct small { font-size:20px; color:var(--text-2); }
+    .ring-sub { font-size:10px; letter-spacing:.2em; text-transform:uppercase; color:var(--text-2); margin-top:4px; }
+    .job-name { font-size:15px; font-weight:500; line-height:1.3; word-break:break-word; margin-bottom:4px; }
+    .job-stage { font-size:12px; color:var(--accent); margin-bottom:12px; }
+    .kv-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px 12px; }
+    .kv .k { font-size:9px; letter-spacing:.2em; text-transform:uppercase; color:var(--text-3); }
+    .kv .v { font-size:16px; font-weight:500; margin-top:2px; font-variant-numeric:tabular-nums; }
+    .kv .v small { font-size:11px; color:var(--text-2); font-weight:400; }
+
+    /* ── CONTROLS ── */
+    .ctrl-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:12px; }
+    .ctrl-btn { padding:12px 6px; border-radius:14px; border:1px solid var(--border); background:rgba(255,255,255,.03); color:var(--text-1); font-size:12px; font-weight:500; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:4px; transition:all .2s; }
+    .ctrl-btn .ico { font-size:18px; }
+    .ctrl-btn:hover:not(:disabled) { border-color:rgba(25,210,122,.45); background:var(--accent-dim); }
+    .ctrl-btn.danger:hover:not(:disabled) { border-color:rgba(255,68,85,.5); background:rgba(255,68,85,.12); color:var(--danger); }
+    .ctrl-btn.on { border-color:rgba(255,204,68,.5); background:rgba(255,204,68,.12); color:var(--warn); }
+    .ctrl-btn:disabled { opacity:.35; cursor:not-allowed; }
+    .seg { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; background:rgba(0,0,0,.25); border:1px solid var(--border); border-radius:12px; padding:3px; }
+    .seg button { padding:8px 0; border:none; border-radius:9px; background:transparent; color:var(--text-2); font-size:11px; font-weight:500; cursor:pointer; transition:all .2s; }
+    .seg button.active { background:var(--accent-dim); color:var(--accent); }
+    .seg button:disabled { opacity:.35; cursor:not-allowed; }
+    .sub-label { font-size:9px; letter-spacing:.2em; text-transform:uppercase; color:var(--text-3); margin:4px 0 6px; }
+
+    /* ── CAMERA ── */
+    .cam { position:relative; border-radius:14px; overflow:hidden; background:#000; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; }
+    .cam img { width:100%; height:100%; object-fit:cover; display:block; }
+    .cam .placeholder { color:var(--text-3); font-size:12px; text-align:center; padding:20px; line-height:1.5; }
+    .cam-meta { display:flex; justify-content:space-between; align-items:center; margin-top:10px; font-size:11px; color:var(--text-2); gap:8px; }
+    .small-btn { padding:7px 12px; border-radius:10px; border:1px solid var(--border); background:rgba(255,255,255,.03); color:var(--text-1); font-size:11px; cursor:pointer; white-space:nowrap; }
+    .small-btn:hover:not(:disabled) { border-color:rgba(25,210,122,.45); color:var(--accent); }
+    .small-btn:disabled { opacity:.4; cursor:not-allowed; }
+
+    /* ── TEMPERATURES ── */
+    .temp-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px; }
+    .temp { border-radius:16px; padding:14px; border:1px solid var(--border); background:rgba(255,255,255,.02); }
+    .temp.nozzle { background:var(--nozzle-dim); border-color:rgba(255,138,61,.22); }
+    .temp.bed    { background:var(--bed-dim);    border-color:rgba(255,93,115,.22); }
+    .temp.chamber{ background:rgba(180,140,255,.1); border-color:rgba(180,140,255,.22); }
+    .temp .lbl { font-size:9px; letter-spacing:.22em; text-transform:uppercase; color:var(--text-2); }
+    .temp .cur { font-family:'Cormorant Garamond',serif; font-size:36px; font-weight:300; line-height:1.1; margin-top:4px; font-variant-numeric:tabular-nums; }
+    .temp .cur small { font-size:16px; color:var(--text-2); }
+    .temp.nozzle .cur { color:var(--nozzle); } .temp.bed .cur { color:var(--bed); } .temp.chamber .cur { color:var(--chamber); }
+    .temp .tgt { display:flex; align-items:center; justify-content:space-between; margin-top:8px; gap:6px; }
+    .temp .tgt span { font-size:12px; color:var(--text-2); font-variant-numeric:tabular-nums; }
+    .stepper { display:flex; gap:4px; }
+    .stepper button { width:28px; height:28px; border-radius:8px; border:1px solid var(--border); background:rgba(0,0,0,.25); color:var(--text-1); cursor:pointer; font-size:14px; line-height:1; }
+    .stepper button:hover { border-color:rgba(25,210,122,.45); color:var(--accent); }
+    .temp-presets { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
+
+    /* ── FANS ── */
+    .fan { display:grid; grid-template-columns:86px 1fr 44px; gap:10px; align-items:center; margin-bottom:12px; }
+    .fan:last-child { margin-bottom:0; }
+    .fan .lbl { font-size:12px; color:var(--text-2); }
+    .fan .val { font-size:13px; text-align:right; font-variant-numeric:tabular-nums; }
+    input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:6px; border-radius:3px; background:rgba(255,255,255,.08); outline:none; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:var(--fan); box-shadow:0 0 10px rgba(76,195,255,.5); cursor:pointer; }
+    input[type=range]::-moz-range-thumb { width:18px; height:18px; border:none; border-radius:50%; background:var(--fan); cursor:pointer; }
+
+    /* ── AMS ── */
+    .ams-unit { margin-bottom:16px; }
+    .ams-unit:last-child { margin-bottom:0; }
+    .ams-head { display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:10px; }
+    .ams-head b { font-weight:600; letter-spacing:.12em; }
+    .ams-head span { color:var(--text-2); font-size:11px; }
+    .slots { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+    .slot { border-radius:14px; border:1px solid var(--border); background:rgba(255,255,255,.02); padding:10px 6px 8px; text-align:center; cursor:pointer; transition:all .2s; position:relative; }
+    .slot:hover { border-color:rgba(25,210,122,.4); }
+    .slot.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent), 0 0 16px var(--accent-glow); }
+    .slot.active::after { content:'AKTIV'; position:absolute; top:-8px; left:50%; transform:translateX(-50%); font-size:8px; letter-spacing:.15em; background:var(--accent); color:#03140b; padding:2px 6px; border-radius:6px; font-weight:600; }
+    .slot.empty { opacity:.45; }
+    .spool { width:40px; height:40px; border-radius:50%; margin:0 auto 6px; position:relative; border:2px solid rgba(255,255,255,.15); }
+    .spool::after { content:''; position:absolute; inset:12px; border-radius:50%; background:var(--bg-deep); border:1px solid rgba(255,255,255,.15); }
+    .spool.none { background:repeating-linear-gradient(45deg, rgba(255,255,255,.06) 0 4px, transparent 4px 8px); }
+    .slot .id { font-size:9px; letter-spacing:.15em; color:var(--text-3); }
+    .slot .type { font-size:12px; font-weight:600; margin-top:1px; }
+    .slot .name { font-size:10px; color:var(--text-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .remain { height:4px; border-radius:2px; background:rgba(255,255,255,.08); margin-top:6px; overflow:hidden; }
+    .remain div { height:100%; background:var(--accent); border-radius:2px; }
+    .remain-txt { font-size:10px; color:var(--text-2); margin-top:3px; font-variant-numeric:tabular-nums; }
+    .ams-actions { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+
+    /* ── HMS / INFO ── */
+    .hms-item { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; background:rgba(255,68,85,.08); border:1px solid rgba(255,68,85,.25); margin-bottom:8px; font-size:12px; }
+    .hms-item a { color:var(--danger); text-decoration:none; font-weight:500; white-space:nowrap; }
+    .hms-ok { font-size:12px; color:var(--text-2); }
+    .info-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px 14px; }
+    .info-grid .v { font-size:13px; word-break:break-word; }
+
+    /* ── HISTORY ── */
+    .range-bar { display:flex; gap:6px; margin-bottom:14px; }
+    .range-btn { flex:1; padding:8px 0; border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--text-2); font-size:11px; cursor:pointer; }
+    .range-btn.active { background:var(--accent-dim); color:var(--accent); border-color:rgba(25,210,122,.4); }
+    .chart-box { position:relative; height:220px; }
+    .chart-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; color:var(--text-3); font-size:12px; padding:20px; line-height:1.5; }
+
+    /* ── MODAL / TOAST ── */
+    .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.6); backdrop-filter:blur(6px); z-index:300; display:none; align-items:center; justify-content:center; padding:16px; }
+    .modal-bg.open { display:flex; }
+    .modal { width:100%; max-width:340px; background:#0b1519; border:1px solid var(--border); border-radius:20px; padding:20px; }
+    .modal h3 { font-size:16px; font-weight:500; margin-bottom:8px; }
+    .modal p { font-size:13px; color:var(--text-2); line-height:1.5; margin-bottom:18px; }
+    .modal-actions { display:flex; gap:8px; }
+    .modal-actions button { flex:1; padding:11px; border-radius:12px; border:1px solid var(--border); background:rgba(255,255,255,.04); color:var(--text-1); font-size:13px; cursor:pointer; }
+    .modal-actions .primary { background:var(--accent-dim); color:var(--accent); border-color:rgba(25,210,122,.4); }
+    .modal-actions .primary.danger { background:rgba(255,68,85,.14); color:var(--danger); border-color:rgba(255,68,85,.45); }
+    .toast {
+      position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(120px);
+      background:rgba(8,16,20,.94); border:1px solid var(--border); color:var(--text-1);
+      padding:11px 18px; border-radius:14px; font-size:13px; backdrop-filter:blur(20px);
+      transition:transform .32s cubic-bezier(.34,1.56,.64,1); z-index:400; max-width:calc(100% - 32px);
+      pointer-events:none; box-shadow:0 8px 32px rgba(0,0,0,.5);
+      opacity:0; visibility:hidden;
+    }
+    .toast.show { transform:translateX(-50%) translateY(0); opacity:1; visibility:visible; }
+    .toast.ok  { border-color:rgba(25,210,122,.4); color:var(--accent); }
+    .toast.err { border-color:rgba(255,68,85,.4); color:var(--danger); }
+
+    .hidden { display:none !important; }
+    @media(max-width:380px) { .hero { grid-template-columns:1fr; justify-items:center; text-align:center; } .kv-grid { text-align:left; } }
+  </style>
+</head>
+<body>
+
+<div class="scene"><div class="scene-gradient"></div><div class="scene-grid"></div></div>
+
+<div class="app">
+
+  <div class="header">
+    <div>
+      <div class="brand-name">Bambu Lab</div>
+      <div class="brand-tag" id="brandTag">3D-Drucker</div>
+    </div>
+    <div class="hdr-actions">
+      <button class="icon-btn" id="refreshBtn" onclick="poll(true)" title="Aktualisieren"><span>↻</span></button>
+      <button class="icon-btn" id="settingsBtn" onclick="toggleSettings()" title="Einstellungen">⚙</button>
+    </div>
+  </div>
+
+  <div class="tab-bar">
+    <button class="tab-btn active" id="tabLive" onclick="switchTab('live')">Live</button>
+    <button class="tab-btn" id="tabHistory" onclick="switchTab('history')">Verlauf</button>
+  </div>
+
+  <div class="settings-panel" id="settingsPanel">
+    <div class="settings-inner">
+      <div>
+        <label class="field-label" for="fhemUrlInput">FHEM URL</label>
+        <input class="field-input" type="text" id="fhemUrlInput" placeholder="/fhem" oninput="saveSettings()">
+      </div>
+      <div>
+        <label class="field-label" for="deviceInput">FHEM Device-Name</label>
+        <input class="field-input" type="text" id="deviceInput" placeholder="Werkstatt_P1S" oninput="saveSettings()">
+        <div class="field-hint">Name des BambuLab-Devices in FHEM (define &lt;name&gt; BambuLab …).</div>
+      </div>
+      <div>
+        <label class="field-label" for="dblogInput">DbLog Device-Name (optional)</label>
+        <input class="field-input" type="text" id="dblogInput" placeholder="DBLOG" oninput="saveSettings()">
+        <div class="field-hint">Für den Verlauf. Das Drucker-Device darf dafür nicht per DbLogExclude ausgeschlossen sein.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ LIVE ═══ -->
+  <div id="viewLive">
+
+    <div class="status-row">
+      <div class="chip" id="connChip"><div class="dot"></div><span id="connLabel">Verbinde…</span></div>
+      <div class="chip" id="stateChip"><div class="dot"></div><span id="stateLabel">–</span></div>
+      <div class="chip btn" id="lightChip" onclick="toggleLight()" title="Kammerlicht"><span>💡</span><span id="lightLabel">Licht</span></div>
+    </div>
+
+    <!-- Job -->
+    <div class="card">
+      <div class="hero">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 150 150">
+            <circle class="ring-bg" cx="75" cy="75" r="64"></circle>
+            <circle class="ring-fg" id="ringFg" cx="75" cy="75" r="64" stroke-dasharray="402.1" stroke-dashoffset="402.1"></circle>
+          </svg>
+          <div class="ring-center">
+            <div class="ring-pct" id="pctText">–<small>%</small></div>
+            <div class="ring-sub" id="ringSub">Fortschritt</div>
+          </div>
+        </div>
+        <div>
+          <div class="job-name" id="jobName">Kein Druckauftrag</div>
+          <div class="job-stage" id="jobStage">–</div>
+          <div class="kv-grid">
+            <div class="kv"><div class="k">Restzeit</div><div class="v" id="remaining">–</div></div>
+            <div class="kv"><div class="k">Fertig um</div><div class="v" id="endTime">–</div></div>
+            <div class="kv"><div class="k">Schicht</div><div class="v" id="layer">–</div></div>
+            <div class="kv"><div class="k">Tempo</div><div class="v" id="speedVal">–</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="card">
+      <div class="card-title">Steuerung <span class="aside" id="cmdResult"></span></div>
+      <div class="ctrl-row">
+        <button class="ctrl-btn" id="btnPause" onclick="pauseResume()"><span class="ico" id="pauseIco">⏸</span><span id="pauseLbl">Pause</span></button>
+        <button class="ctrl-btn danger" id="btnStop" onclick="confirmStop()"><span class="ico">⏹</span><span>Stopp</span></button>
+        <button class="ctrl-btn" id="btnLight" onclick="toggleLight()"><span class="ico">💡</span><span id="btnLightLbl">Licht</span></button>
+      </div>
+      <div class="sub-label">Geschwindigkeit</div>
+      <div class="seg" id="speedSeg">
+        <button data-v="silent" onclick="setSpeed('silent')">Leise</button>
+        <button data-v="standard" onclick="setSpeed('standard')">Standard</button>
+        <button data-v="sport" onclick="setSpeed('sport')">Sport</button>
+        <button data-v="ludicrous" onclick="setSpeed('ludicrous')">Ludicrous</button>
+      </div>
+    </div>
+
+    <!-- Camera -->
+    <div class="card">
+      <div class="card-title">Kamera <span class="aside" id="camState"></span></div>
+      <div class="cam" id="cam">
+        <div class="placeholder" id="camPlaceholder">Noch kein Bild.<br>Tippe auf „Neues Bild“.</div>
+        <img id="camImg" class="hidden" alt="Kamerabild des Druckers">
+      </div>
+      <div class="cam-meta">
+        <span id="camTime">–</span>
+        <button class="small-btn" id="snapBtn" onclick="takeSnapshot()">📷 Neues Bild</button>
+      </div>
+    </div>
+
+    <!-- Temperatures -->
+    <div class="card">
+      <div class="card-title">Temperaturen</div>
+      <div class="temp-grid">
+        <div class="temp nozzle">
+          <div class="lbl">Düse</div>
+          <div class="cur" id="nozzleCur">–<small>°C</small></div>
+          <div class="tgt"><span id="nozzleTgt">Ziel –</span>
+            <div class="stepper"><button onclick="stepTemp('nozzle',-5)">−</button><button onclick="stepTemp('nozzle',5)">+</button></div></div>
+        </div>
+        <div class="temp bed">
+          <div class="lbl">Druckbett</div>
+          <div class="cur" id="bedCur">–<small>°C</small></div>
+          <div class="tgt"><span id="bedTgt">Ziel –</span>
+            <div class="stepper"><button onclick="stepTemp('bed',-5)">−</button><button onclick="stepTemp('bed',5)">+</button></div></div>
+        </div>
+        <div class="temp chamber hidden" id="chamberTile">
+          <div class="lbl">Kammer</div>
+          <div class="cur" id="chamberCur">–<small>°C</small></div>
+        </div>
+      </div>
+      <div class="temp-presets">
+        <button class="small-btn" onclick="presetTemp(0,0)">Heizung aus</button>
+        <button class="small-btn" onclick="presetTemp(220,55)">PLA 220/55</button>
+        <button class="small-btn" onclick="presetTemp(250,70)">PETG 250/70</button>
+      </div>
+    </div>
+
+    <!-- Fans -->
+    <div class="card">
+      <div class="card-title">Lüfter</div>
+      <div class="fan"><span class="lbl">Bauteil</span><input type="range" min="0" max="100" step="10" id="fanPart" onchange="setFan('fanPart',this.value)" oninput="fanPreview(this)"><span class="val" id="fanPartVal">–</span></div>
+      <div class="fan"><span class="lbl">Aux</span><input type="range" min="0" max="100" step="10" id="fanAux" onchange="setFan('fanAux',this.value)" oninput="fanPreview(this)"><span class="val" id="fanAuxVal">–</span></div>
+      <div class="fan"><span class="lbl">Kammer</span><input type="range" min="0" max="100" step="10" id="fanChamber" onchange="setFan('fanChamber',this.value)" oninput="fanPreview(this)"><span class="val" id="fanChamberVal">–</span></div>
+    </div>
+
+    <!-- AMS -->
+    <div class="card" id="amsCard">
+      <div class="card-title">Filament <span class="aside">Tippe auf einen Slot zum Laden</span></div>
+      <div id="amsUnits"></div>
+      <div class="ams-actions">
+        <button class="small-btn" onclick="confirmAction('Filament entladen?', 'Das aktuell geladene Filament wird zurückgezogen.', 'amsUnload')">⏏ Entladen</button>
+        <button class="small-btn" onclick="fhemCmd('amsRetry', 'AMS: erneut versuchen')">↻ AMS wiederholen</button>
+        <button class="small-btn" onclick="fhemCmd('amsDone', 'AMS: fertig')">✓ AMS fertig</button>
+      </div>
+    </div>
+
+    <!-- HMS -->
+    <div class="card">
+      <div class="card-title">Meldungen <span class="aside" id="printError"></span></div>
+      <div id="hmsList"><div class="hms-ok">Keine Meldungen.</div></div>
+    </div>
+
+    <!-- Info -->
+    <div class="card">
+      <div class="card-title">Gerät</div>
+      <div class="info-grid">
+        <div class="kv"><div class="k">Modell</div><div class="v" id="infoModel">–</div></div>
+        <div class="kv"><div class="k">Firmware</div><div class="v" id="infoFw">–</div></div>
+        <div class="kv"><div class="k">WLAN</div><div class="v" id="infoWifi">–</div></div>
+        <div class="kv"><div class="k">Düse</div><div class="v" id="infoNozzle">–</div></div>
+        <div class="kv"><div class="k">SD-Karte</div><div class="v" id="infoSd">–</div></div>
+        <div class="kv"><div class="k">Letzter Fehler</div><div class="v" id="infoErr">–</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ HISTORY ═══ -->
+  <div id="viewHistory" class="hidden">
+    <div class="range-bar">
+      <button class="range-btn" data-h="6" onclick="setRange(6)">6 h</button>
+      <button class="range-btn active" data-h="24" onclick="setRange(24)">24 h</button>
+      <button class="range-btn" data-h="168" onclick="setRange(168)">7 Tage</button>
+    </div>
+    <div class="card">
+      <div class="card-title">Temperaturen</div>
+      <div class="chart-box"><canvas id="chartTemp"></canvas><div class="chart-empty hidden" id="emptyTemp">Keine Daten aus DbLog.</div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Fortschritt</div>
+      <div class="chart-box"><canvas id="chartProg"></canvas><div class="chart-empty hidden" id="emptyProg">Keine Daten aus DbLog.</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modalBg" onclick="if(event.target===this) closeModal()">
+  <div class="modal">
+    <h3 id="modalTitle"></h3>
+    <p id="modalText"></p>
+    <div class="modal-actions">
+      <button onclick="closeModal()">Abbrechen</button>
+      <button class="primary" id="modalOk">OK</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<script>
+/* ═══════════════════════════════════════════
+   STATE / SETTINGS
+═══════════════════════════════════════════ */
+function lsGet(k, d) { try { return localStorage.getItem(k) || d; } catch(_) { return d; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch(_) {} }
+
+let fhemUrl    = lsGet('fhemUrl_bl', '/fhem');
+let deviceName = lsGet('deviceName_bl', 'Werkstatt_P1S');
+let dbLogName  = lsGet('dbLogName_bl', 'DBLOG');
+let csrfToken  = '';
+let pollHandle = null;
+let pollEvery  = 0;
+let R          = {};        // current readings
+let lastSnapTime = '';
+let histRange  = 24;
+let charts     = {};
+let tempHold   = {};        // pending temperature targets while the user is stepping
+let fanHold    = {};
+const RING_LEN = 402.1;
+
+document.getElementById('fhemUrlInput').value = fhemUrl;
+document.getElementById('deviceInput').value  = deviceName;
+document.getElementById('dblogInput').value   = dbLogName;
+
+function toggleSettings() {
+  const p = document.getElementById('settingsPanel');
+  p.classList.toggle('open');
+  document.getElementById('settingsBtn').classList.toggle('active', p.classList.contains('open'));
+}
+let settingsTimer = null;
+function saveSettings() {
+  fhemUrl    = document.getElementById('fhemUrlInput').value.trim().replace(/\/+$/, '') || '/fhem';
+  deviceName = document.getElementById('deviceInput').value.trim() || 'Werkstatt_P1S';
+  dbLogName  = document.getElementById('dblogInput').value.trim() || 'DBLOG';
+  lsSet('fhemUrl_bl', fhemUrl); lsSet('deviceName_bl', deviceName); lsSet('dbLogName_bl', dbLogName);
+  clearTimeout(settingsTimer);
+  settingsTimer = setTimeout(() => { csrfToken = ''; lastSnapTime = ''; fetchCsrf().then(() => poll()); }, 600);
+}
+function switchTab(t) {
+  document.getElementById('viewLive').classList.toggle('hidden', t !== 'live');
+  document.getElementById('viewHistory').classList.toggle('hidden', t !== 'history');
+  document.getElementById('tabLive').classList.toggle('active', t === 'live');
+  document.getElementById('tabHistory').classList.toggle('active', t === 'history');
+  if (t === 'history') loadHistory();
+}
+
+/* ═══════════════════════════════════════════
+   FHEM API
+═══════════════════════════════════════════ */
+function csrfParam() { return csrfToken ? `&fwcsrf=${encodeURIComponent(csrfToken)}` : ''; }
+async function fetchCsrf() {
+  try {
+    const res = await fetch(`${fhemUrl}?XHR=1`, { mode:'cors' });
+    const t = res.headers.get('X-FHEM-csrfToken');
+    if (t) csrfToken = t;
+  } catch(_) {}
+}
+async function fhemRaw(cmd) {
+  let res = await fetch(`${fhemUrl}?cmd=${encodeURIComponent(cmd)}&XHR=1${csrfParam()}`, { mode:'cors' });
+  if (res.status === 400 || res.status === 403) {      // csrf token expired
+    await fetchCsrf();
+    res = await fetch(`${fhemUrl}?cmd=${encodeURIComponent(cmd)}&XHR=1${csrfParam()}`, { mode:'cors' });
+  }
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.text();
+}
+/* set <device> <args> – FHEM returns an error text or nothing */
+async function fhemCmd(args, okText) {
+  try {
+    const txt = (await fhemRaw(`set ${deviceName} ${args}`)).trim();
+    if (txt) { toast(txt, 'err'); return false; }
+    if (okText) toast(okText, 'ok');
+    setTimeout(() => poll(), 1500);
+    return true;
+  } catch(e) { toast('FHEM nicht erreichbar', 'err'); return false; }
+}
+async function fhemDevice(dev) {
+  const txt = await fhemRaw(`jsonlist2 ${dev}`);
+  const json = JSON.parse(txt);
+  return json?.Results?.[0] ?? null;
+}
+
+/* ═══════════════════════════════════════════
+   HELPERS
+═══════════════════════════════════════════ */
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+function str(k) { return R?.[k]?.Value ?? null; }
+function num(k) { const v = parseFloat(str(k)); return isNaN(v) ? null : v; }
+function $(id) { return document.getElementById(id); }
+function setText(id, t) { $(id).textContent = t; }
+function setHtml(id, h) { $(id).innerHTML = h; }
+let toastTimer = null;
+function toast(msg, cls = '') {
+  const t = $('toast');
+  t.textContent = msg; t.className = 'toast show ' + cls;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = 'toast', 3200);
+}
+let modalCb = null;
+function openModal(title, text, okLabel, danger, cb) {
+  setText('modalTitle', title); setText('modalText', text);
+  const ok = $('modalOk'); ok.textContent = okLabel; ok.classList.toggle('danger', !!danger);
+  modalCb = cb; $('modalBg').classList.add('open');
+}
+function closeModal() { $('modalBg').classList.remove('open'); modalCb = null; }
+$('modalOk').onclick = () => { const cb = modalCb; closeModal(); if (cb) cb(); };
+function confirmAction(title, text, args) { openModal(title, text, 'Ausführen', false, () => fhemCmd(args, 'Befehl gesendet')); }
+
+const STATE_TXT = { idle:'Bereit', running:'Druckt', pause:'Pausiert', prepare:'Vorbereitung', slicing:'Slicing', finish:'Fertig', failed:'Fehlgeschlagen', unknown:'Unbekannt' };
+const STAGE_TXT = {
+  printing:'Druckt', auto_bed_leveling:'Bettnivellierung', heatbed_preheating:'Bett heizt vor',
+  sweeping_xy_mech_mode:'XY-Resonanzprüfung', changing_filament:'Filamentwechsel', m400_pause:'Pause (M400)',
+  paused_filament_runout:'Pause: Filament leer', heating_hotend:'Düse heizt', calibrating_extrusion:'Extrusionskalibrierung',
+  scanning_bed_surface:'Bettoberfläche scannen', inspecting_first_layer:'Erste Schicht prüfen',
+  identifying_build_plate_type:'Druckplatte erkennen', calibrating_micro_lidar:'Micro-Lidar kalibrieren',
+  homing_toolhead:'Referenzfahrt', cleaning_nozzle_tip:'Düse reinigen', checking_extruder_temperature:'Extrudertemperatur prüfen',
+  paused_user:'Pausiert (Benutzer)', paused_front_cover_falling:'Pause: Frontabdeckung', calibrating_extrusion_flow:'Flusskalibrierung',
+  paused_nozzle_temperature_malfunction:'Pause: Düsentemperatur', paused_heat_bed_temperature_malfunction:'Pause: Betttemperatur',
+  filament_unloading:'Filament entladen', paused_skipped_step:'Pause: Schrittverlust', filament_loading:'Filament laden',
+  calibrating_motor_noise:'Motorgeräusch kalibrieren', paused_ams_lost:'Pause: AMS getrennt',
+  paused_low_fan_speed_heat_break:'Pause: Hotend-Lüfter', cooling_chamber:'Kammer kühlt',
+  paused_user_gcode:'Pause (G-Code)', paused_first_layer_error:'Pause: Fehler erste Schicht', paused_nozzle_clog:'Pause: Düse verstopft',
+  idle:'Bereit'
+};
+const SPEED_TXT = { silent:'Leise', standard:'Standard', sport:'Sport', ludicrous:'Ludicrous' };
+
+function isActive() { return ['running','pause','prepare','slicing'].includes(str('printState')); }
+
+/* ═══════════════════════════════════════════
+   POLL
+═══════════════════════════════════════════ */
+async function poll(manual = false) {
+  const btn = $('refreshBtn');
+  btn.classList.add('spinning');
+  try {
+    if (manual) { try { await fhemRaw(`set ${deviceName} refresh`); } catch(_) {} }
+    const dev = await fhemDevice(deviceName);
+    if (!dev?.Readings) throw new Error('device not found');
+    R = dev.Readings;
+    render(dev);
+  } catch(e) {
+    setConn('err', 'FHEM / Device nicht erreichbar');
+  } finally {
+    btn.classList.remove('spinning');
+    schedulePoll();
+  }
+}
+function schedulePoll() {
+  const every = isActive() ? 10000 : 30000;
+  if (every === pollEvery && pollHandle) return;
+  clearInterval(pollHandle);
+  pollEvery = every;
+  pollHandle = setInterval(() => poll(false), every);
+}
+
+function setConn(cls, label) {
+  $('connChip').className = 'chip ' + cls;
+  setText('connLabel', label);
+}
+
+/* ═══════════════════════════════════════════
+   RENDER
+═══════════════════════════════════════════ */
+function render(dev) {
+  const model = dev.Internals?.MODEL || '';
+  setText('brandTag', (model && model !== 'unknown' ? model + ' · ' : '') + '3D-Drucker');
+  setText('infoModel', model || '–');
+
+  const conn = str('connection');
+  if (conn === 'connected') setConn('ok', 'Verbunden');
+  else setConn('err', str('state') === 'no access code' ? 'Kein Access Code' : 'Drucker offline');
+
+  // state
+  const ps = str('printState') || 'unknown';
+  const chip = $('stateChip');
+  chip.className = 'chip ' + (ps === 'running' || ps === 'prepare' ? 'run' : ps === 'pause' ? 'warn' : ps === 'failed' ? 'err' : ps === 'finish' ? 'ok' : '');
+  setText('stateLabel', STATE_TXT[ps] || ps);
+
+  // job / ring
+  const active = isActive();
+  const prog = num('progress');
+  const pct = (active || ps === 'finish') && prog !== null ? Math.max(0, Math.min(100, prog)) : (ps === 'finish' ? 100 : 0);
+  const ring = $('ringFg');
+  ring.style.strokeDashoffset = RING_LEN * (1 - pct / 100);
+  ring.classList.toggle('paused', ps === 'pause');
+  ring.classList.toggle('failed', ps === 'failed');
+  setHtml('pctText', (active || ps === 'finish') && prog !== null ? `${Math.round(pct)}<small>%</small>` : `–<small>%</small>`);
+  setText('ringSub', STATE_TXT[ps] || 'Fortschritt');
+
+  const name = str('printName') || (str('gcodeFile') || '').split('/').pop();
+  setText('jobName', (active || ps === 'finish' || ps === 'failed') && name ? name : 'Kein Druckauftrag');
+  const stage = str('stage');
+  setText('jobStage', active ? (STAGE_TXT[stage] || stage || '–') : (STATE_TXT[ps] || '–'));
+  setText('remaining', active && str('remainingTimeHHMM') ? str('remainingTimeHHMM') + ' h' : '–');
+  setText('endTime', active && str('endTime') && str('endTime') !== '-' ? str('endTime') : '–');
+  const layer = num('layer'), total = num('totalLayers');
+  setHtml('layer', active && layer !== null ? `${layer}<small> / ${total ?? '?'}</small>` : '–');
+  const sp = str('speedProfile');
+  setHtml('speedVal', sp ? `${esc(SPEED_TXT[sp] || sp)}<small> ${esc(str('speedPercent') ?? '')}%</small>` : '–');
+
+  // controls
+  const connected = conn === 'connected';
+  $('btnPause').disabled = !connected || !active;
+  $('btnStop').disabled  = !connected || !active;
+  $('btnLight').disabled = !connected;
+  const paused = ps === 'pause';
+  setText('pauseIco', paused ? '▶' : '⏸');
+  setText('pauseLbl', paused ? 'Fortsetzen' : 'Pause');
+  const lightOn = str('light') === 'on';
+  $('btnLight').classList.toggle('on', lightOn);
+  setText('btnLightLbl', lightOn ? 'Licht an' : 'Licht aus');
+  $('lightChip').className = 'chip btn ' + (lightOn ? 'warn' : '');
+  setText('lightLabel', lightOn ? 'Licht an' : 'Licht aus');
+  document.querySelectorAll('#speedSeg button').forEach(b => {
+    b.classList.toggle('active', b.dataset.v === sp);
+    b.disabled = !connected || !active;
+  });
+  setText('cmdResult', str('lastCommandResult') || '');
+
+  // camera
+  renderCamera();
+
+  // temperatures
+  renderTemp('nozzle', num('nozzleTemp'), num('nozzleTarget'));
+  renderTemp('bed', num('bedTemp'), num('bedTarget'));
+  const ch = num('chamberTemp');
+  $('chamberTile').classList.toggle('hidden', ch === null);
+  if (ch !== null) setHtml('chamberCur', `${ch.toFixed(0)}<small>°C</small>`);
+
+  // fans
+  for (const f of ['fanPart', 'fanAux', 'fanChamber']) {
+    const v = num(f);
+    if (fanHold[f] && Date.now() - fanHold[f] < 8000) continue;
+    $(f).value = v ?? 0;
+    setText(f + 'Val', v !== null ? v + '%' : '–');
+  }
+
+  renderAms();
+  renderHms();
+
+  // info
+  const fw = str('firmware');
+  setHtml('infoFw', fw ? esc(fw) + (str('firmwareUpdate') === 'available' ? ` <span style="color:var(--warn)">· Update ${esc(str('firmwareNew') || '')}</span>` : '') : '–');
+  const wifi = num('wifiSignal');
+  setText('infoWifi', wifi !== null ? `${wifi} dBm` + (wifi > -60 ? ' · gut' : wifi > -70 ? ' · ok' : ' · schwach') : '–');
+  setText('infoNozzle', str('nozzleDiameter') ? `${str('nozzleDiameter')} mm ${(str('nozzleType') || '').replace(/_/g, ' ')}` : '–');
+  setText('infoSd', str('sdCard') === 'yes' ? 'eingelegt' : str('sdCard') === 'no' ? 'fehlt' : '–');
+  setText('infoErr', str('lastError') || '–');
+}
+
+function renderTemp(which, cur, tgt) {
+  setHtml(which + 'Cur', cur !== null ? `${cur.toFixed(0)}<small>°C</small>` : `–<small>°C</small>`);
+  const hold = tempHold[which];
+  const shown = hold ? hold.value : tgt;
+  setText(which + 'Tgt', shown !== null && shown !== undefined ? (shown > 0 ? `Ziel ${shown}°C` : 'Ziel aus') : 'Ziel –');
+}
+
+function renderCamera() {
+  const file = str('snapshotFile');
+  const t = str('snapshotTime');
+  const st = str('snapshotState');
+  setText('camState', st && st !== 'ok' ? st : '');
+  setText('camTime', t ? 'Aufgenommen ' + t.slice(11, 16) + ' Uhr' : '–');
+  if (!file) return;
+  if (t === lastSnapTime) return;
+  lastSnapTime = t;
+  // FHEMWEB liefert <modpath>/www/<dir>/<file> unter <fhemUrl>/<dir>/<file> aus
+  const i = file.indexOf('/www/');
+  if (i < 0) { setText('camState', 'snapshotPath liegt nicht unter www/'); return; }
+  const url = `${fhemUrl}/${file.slice(i + 5).split('/').map(encodeURIComponent).join('/')}?nocache=${Date.now()}`;
+  const img = $('camImg');
+  img.onload = () => { img.classList.remove('hidden'); $('camPlaceholder').classList.add('hidden'); };
+  img.onerror = () => setText('camState', 'Bild nicht ladbar');
+  img.src = url;
+}
+
+function renderAms() {
+  const units = (str('amsUnits') || '').split(',').filter(u => /^[A-D]$/.test(u));
+  const active = str('activeSlot');
+  let html = '';
+  for (const u of units) {
+    const hum = str(`ams${u}_humidity`), temp = str(`ams${u}_temp`), humRaw = str(`ams${u}_humidityRaw`);
+    html += `<div class="ams-unit"><div class="ams-head"><b>AMS ${esc(u)}</b><span>`
+         + (humRaw ? `💧 ${esc(humRaw)}%` : hum ? `💧 Stufe ${esc(hum)}` : '')
+         + (temp ? ` · 🌡 ${esc(temp)}°C` : '') + `</span></div><div class="slots">`;
+    for (let s = 1; s <= 4; s++) html += slotHtml(`${u}${s}`, `ams${u}_slot${s}`, active === `${u}${s}`);
+    html += `</div></div>`;
+  }
+  const extType = str('ext_type');
+  if (extType) {
+    html += `<div class="ams-unit"><div class="ams-head"><b>Externe Spule</b><span></span></div><div class="slots">`
+         + slotHtml('ext', 'ext', active === 'ext') + `</div></div>`;
+  }
+  $('amsCard').classList.toggle('hidden', !html);
+  setHtml('amsUnits', html);
+}
+function slotHtml(id, p, isActive) {
+  const type = str(`${p}_type`) || 'empty';
+  const empty = type === 'empty';
+  const color = str(`${p}_color`);
+  const safeColor = /^#[0-9A-F]{6}$/i.test(color || '') ? color : null;
+  const remain = str(`${p}_remain`);
+  const rNum = parseFloat(remain);
+  const name = str(`${p}_name`);
+  return `<div class="slot${isActive ? ' active' : ''}${empty ? ' empty' : ''}" onclick="slotClick('${esc(id)}', ${empty})">`
+    + `<div class="spool${safeColor ? '' : ' none'}" style="${safeColor ? 'background:' + safeColor : ''}"></div>`
+    + `<div class="id">${esc(id === 'ext' ? 'EXT' : id)}</div>`
+    + `<div class="type">${esc(empty ? 'leer' : type)}</div>`
+    + `<div class="name">${esc(empty || !name || name === type ? ' ' : name)}</div>`
+    + (empty || id === 'ext' ? '' : !isNaN(rNum)
+        ? `<div class="remain"><div style="width:${Math.max(0, Math.min(100, rNum))}%"></div></div><div class="remain-txt">${rNum}%</div>`
+        : `<div class="remain"></div><div class="remain-txt">? %</div>`)
+    + `</div>`;
+}
+function slotClick(id, empty) {
+  if (empty) { toast(`Slot ${id} ist leer`); return; }
+  if (isActive()) { toast('Während eines Drucks nicht möglich', 'err'); return; }
+  openModal(`Filament ${id === 'ext' ? 'der externen Spule' : 'aus ' + id} laden?`,
+    'Der Drucker heizt die Düse auf, entlädt das aktuelle Filament und lädt das gewählte.',
+    'Laden', false, () => fhemCmd(`amsLoad ${id}`, `Lade ${id}…`));
+}
+
+function renderHms() {
+  const codes = (str('hmsCodes') || 'none').split(',').filter(c => /^[0-9A-F_]+$/i.test(c));
+  const pe = str('printError');
+  setText('printError', pe && pe !== 'none' ? 'Druckfehler ' + pe : '');
+  if (!codes.length) { setHtml('hmsList', '<div class="hms-ok">Keine Meldungen.</div>'); return; }
+  setHtml('hmsList', codes.map(c =>
+    `<div class="hms-item"><span>HMS ${esc(c)}</span><a href="https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/${encodeURIComponent(c)}" target="_blank" rel="noopener">Wiki ↗</a></div>`).join(''));
+}
+
+/* ═══════════════════════════════════════════
+   ACTIONS
+═══════════════════════════════════════════ */
+function pauseResume() {
+  if (str('printState') === 'pause') fhemCmd('resume', 'Druck wird fortgesetzt');
+  else openModal('Druck pausieren?', 'Der Druck wird angehalten und kann später fortgesetzt werden.', 'Pausieren', false, () => fhemCmd('pause', 'Druck pausiert'));
+}
+function confirmStop() {
+  openModal('Druck abbrechen?', 'Der laufende Druck wird endgültig gestoppt. Das kann nicht rückgängig gemacht werden.', 'Abbrechen', true,
+    () => fhemCmd('stop', 'Druck gestoppt'));
+}
+function toggleLight() { fhemCmd(`light ${str('light') === 'on' ? 'off' : 'on'}`); }
+function setSpeed(v) { fhemCmd(`speed ${v}`, `Tempo: ${SPEED_TXT[v]}`); }
+function takeSnapshot() {
+  const b = $('snapBtn'); b.disabled = true;
+  fhemCmd('snapshot', 'Bild wird aufgenommen…').then(() => {
+    setTimeout(() => poll(), 4000);
+    setTimeout(() => { b.disabled = false; poll(); }, 9000);
+  });
+}
+const tempTimers = {};
+function stepTemp(which, delta) {
+  const tgtKey = which + 'Target';
+  const max = which === 'bed' ? 110 : 300;
+  const base = tempHold[which]?.value ?? num(tgtKey) ?? 0;
+  const v = Math.max(0, Math.min(max, Math.round((base + delta) / 5) * 5));
+  tempHold[which] = { value: v };
+  renderTemp(which, num(which + 'Temp'), num(tgtKey));
+  clearTimeout(tempTimers[which]);
+  tempTimers[which] = setTimeout(async () => {
+    await fhemCmd(`${which}Temp ${v}`, `${which === 'bed' ? 'Bett' : 'Düse'}: ${v > 0 ? v + '°C' : 'aus'}`);
+    setTimeout(() => { delete tempHold[which]; }, 6000);
+  }, 1200);
+}
+async function presetTemp(n, b) {
+  const ok = await fhemCmd(`nozzleTemp ${n}`);
+  if (ok) await fhemCmd(`bedTemp ${b}`, n ? `Heize auf ${n}/${b}°C` : 'Heizung aus');
+}
+function fanPreview(el) { fanHold[el.id] = Date.now(); setText(el.id + 'Val', el.value + '%'); }
+function setFan(f, v) { fanHold[f] = Date.now(); fhemCmd(`${f} ${v}`, `Lüfter ${v}%`); }
+
+/* ═══════════════════════════════════════════
+   HISTORY — DbLog
+═══════════════════════════════════════════ */
+function setRange(h) {
+  histRange = h;
+  document.querySelectorAll('.range-btn').forEach(b => b.classList.toggle('active', +b.dataset.h === h));
+  loadHistory();
+}
+function localDateStr(d) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+async function fetchDbLog(reading, hours) {
+  const to = new Date(), from = new Date(to - hours * 3600000);
+  try {
+    const text = await fhemRaw(`get ${dbLogName} - - ${localDateStr(from)} ${localDateStr(to)} ${deviceName}:${reading}`);
+    return text.trim().split('\n').filter(l => /^\d{4}-/.test(l.trim())).map(line => {
+      const parts = line.trim().split(/\s+/);
+      return { x: new Date(parts[0].replace('_', 'T')), y: parseFloat(parts[1]) };
+    }).filter(p => !isNaN(p.y) && !isNaN(p.x));
+  } catch(_) { return []; }
+}
+const TICK = 'rgba(231,241,238,.32)', GRID = 'rgba(255,255,255,.055)', FONT = { family:"'DM Sans',sans-serif", size:10 };
+function makeChart(id, datasets, yTitle, hours, yMax) {
+  if (typeof Chart === 'undefined') return;
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart($(id), {
+    type:'line',
+    data:{ datasets },
+    options:{
+      responsive:true, maintainAspectRatio:false, animation:false, parsing:false,
+      interaction:{ mode:'nearest', axis:'x', intersect:false },
+      plugins:{ legend:{ labels:{ color:TICK, font:FONT, boxWidth:10 } },
+                tooltip:{ backgroundColor:'rgba(4,7,10,.94)', titleFont:FONT, bodyFont:FONT } },
+      scales:{
+        x:{ type:'time', min: Date.now() - hours * 3600000, max: Date.now(),
+            time:{ unit: hours <= 24 ? 'hour' : 'day', displayFormats:{ hour:'HH:mm', day:'dd.MM.' } },
+            grid:{ color:GRID }, ticks:{ color:TICK, font:FONT, maxTicksLimit:8 } },
+        y:{ min:0, max:yMax, title:{ display:true, text:yTitle, color:TICK, font:FONT },
+            grid:{ color:GRID }, ticks:{ color:TICK, font:FONT, maxTicksLimit:6 } },
+      },
+      elements:{ point:{ radius:0 }, line:{ tension:.25, borderWidth:2 } },
+    }
+  });
+}
+async function loadHistory() {
+  const h = histRange;
+  const [noz, bed, prog] = await Promise.all([fetchDbLog('nozzleTemp', h), fetchDbLog('bedTemp', h), fetchDbLog('progress', h)]);
+  $('emptyTemp').classList.toggle('hidden', noz.length + bed.length > 0);
+  $('emptyProg').classList.toggle('hidden', prog.length > 0);
+  makeChart('chartTemp', [
+    { label:'Düse °C', data:noz, borderColor:'#ff8a3d', backgroundColor:'rgba(255,138,61,.1)', fill:true, stepped:false },
+    { label:'Bett °C', data:bed, borderColor:'#ff5d73', backgroundColor:'rgba(255,93,115,.08)', fill:true },
+  ], '°C', h);
+  makeChart('chartProg', [
+    { label:'Fortschritt %', data:prog, borderColor:'#19d27a', backgroundColor:'rgba(25,210,122,.1)', fill:true, stepped:true },
+  ], '%', h, 100);
+}
+
+/* ═══════════════════════════════════════════
+   START
+═══════════════════════════════════════════ */
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+fetchCsrf().then(() => poll());
+</script>
+</body>
+</html>
