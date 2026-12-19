@@ -226,6 +226,9 @@
     .toast.err { border-color:rgba(255,68,85,.4); color:var(--danger); }
 
     .hidden { display:none !important; }
+    body.ro .ctl-only { display:none !important; }
+    body.ro input[type=range] { pointer-events:none; opacity:.55; }
+    body.ro .slot, body.ro .chip.btn { cursor:default; }
     @media(max-width:380px) { .hero { grid-template-columns:1fr; justify-items:center; text-align:center; } .kv-grid { text-align:left; } }
   </style>
 </head>
@@ -306,7 +309,7 @@
     </div>
 
     <!-- Controls -->
-    <div class="card">
+    <div class="card ctl-only">
       <div class="card-title">Steuerung <span class="aside" id="cmdResult"></span></div>
       <div class="ctrl-row">
         <button class="ctrl-btn" id="btnPause" onclick="pauseResume()"><span class="ico" id="pauseIco">⏸</span><span id="pauseLbl">Pause</span></button>
@@ -331,7 +334,7 @@
       </div>
       <div class="cam-meta">
         <span id="camTime">–</span>
-        <button class="small-btn" id="snapBtn" onclick="takeSnapshot()">📷 Neues Bild</button>
+        <button class="small-btn ctl-only" id="snapBtn" onclick="takeSnapshot()">📷 Neues Bild</button>
       </div>
     </div>
 
@@ -343,20 +346,20 @@
           <div class="lbl">Düse</div>
           <div class="cur" id="nozzleCur">–<small>°C</small></div>
           <div class="tgt"><span id="nozzleTgt">Ziel –</span>
-            <div class="stepper"><button onclick="stepTemp('nozzle',-5)">−</button><button onclick="stepTemp('nozzle',5)">+</button></div></div>
+            <div class="stepper ctl-only"><button onclick="stepTemp('nozzle',-5)">−</button><button onclick="stepTemp('nozzle',5)">+</button></div></div>
         </div>
         <div class="temp bed">
           <div class="lbl">Druckbett</div>
           <div class="cur" id="bedCur">–<small>°C</small></div>
           <div class="tgt"><span id="bedTgt">Ziel –</span>
-            <div class="stepper"><button onclick="stepTemp('bed',-5)">−</button><button onclick="stepTemp('bed',5)">+</button></div></div>
+            <div class="stepper ctl-only"><button onclick="stepTemp('bed',-5)">−</button><button onclick="stepTemp('bed',5)">+</button></div></div>
         </div>
         <div class="temp chamber hidden" id="chamberTile">
           <div class="lbl">Kammer</div>
           <div class="cur" id="chamberCur">–<small>°C</small></div>
         </div>
       </div>
-      <div class="temp-presets">
+      <div class="temp-presets ctl-only">
         <button class="small-btn" onclick="presetTemp(0,0)">Heizung aus</button>
         <button class="small-btn" onclick="presetTemp(220,55)">PLA 220/55</button>
         <button class="small-btn" onclick="presetTemp(250,70)">PETG 250/70</button>
@@ -373,9 +376,9 @@
 
     <!-- AMS -->
     <div class="card" id="amsCard">
-      <div class="card-title">Filament <span class="aside">Tippe auf einen Slot zum Laden</span></div>
+      <div class="card-title">Filament <span class="aside ctl-only">Tippe auf einen Slot zum Laden</span></div>
       <div id="amsUnits"></div>
-      <div class="ams-actions">
+      <div class="ams-actions ctl-only">
         <button class="small-btn" onclick="confirmAction('Filament entladen?', 'Das aktuell geladene Filament wird zurückgezogen.', 'amsUnload')">⏏ Entladen</button>
         <button class="small-btn" onclick="fhemCmd('amsRetry', 'AMS: erneut versuchen')">↻ AMS wiederholen</button>
         <button class="small-btn" onclick="fhemCmd('amsDone', 'AMS: fertig')">✓ AMS fertig</button>
@@ -441,7 +444,12 @@
 function lsGet(k, d) { try { return localStorage.getItem(k) || d; } catch(_) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch(_) {} }
 
-let fhemUrl    = lsGet('fhemUrl_bl', '/fhem');
+// Basis aus dem Pfad: /fhem/bambulab/... oder /<schluessel>/fhem/bambulab/... (Reverse-Proxy mit Zugangsschlüssel).
+// Hinter dem Proxy gilt immer die Pfad-Basis, sonst ginge der Schlüssel verloren.
+const PATH_BASE = location.pathname.replace(/\/bambulab\/[^/]*$/, '');
+const PROXIED   = /^\/[^/]+\/fhem$/.test(PATH_BASE);
+let fhemUrl    = PROXIED ? PATH_BASE : lsGet('fhemUrl_bl', /\/fhem$/.test(PATH_BASE) ? PATH_BASE : '/fhem');
+let appMode    = '';        // vom Proxy (X-App-Mode): ro = nur ansehen, rw = auch steuern, leer = FHEM-Login
 let deviceName = lsGet('deviceName_bl', 'Werkstatt_P1S');
 let dbLogName  = lsGet('dbLogName_bl', 'DBLOG');
 let csrfToken  = '';
@@ -456,6 +464,10 @@ let fanHold    = {};
 const RING_LEN = 402.1;
 
 document.getElementById('fhemUrlInput').value = fhemUrl;
+if (PROXIED) {                                   // URL ist durch den Link festgelegt
+  document.getElementById('fhemUrlInput').disabled = true;
+  document.getElementById('fhemUrlInput').title = 'Durch den App-Link festgelegt';
+}
 document.getElementById('deviceInput').value  = deviceName;
 document.getElementById('dblogInput').value   = dbLogName;
 
@@ -466,7 +478,7 @@ function toggleSettings() {
 }
 let settingsTimer = null;
 function saveSettings() {
-  fhemUrl    = document.getElementById('fhemUrlInput').value.trim().replace(/\/+$/, '') || '/fhem';
+  if (!PROXIED) fhemUrl = document.getElementById('fhemUrlInput').value.trim().replace(/\/+$/, '') || '/fhem';
   deviceName = document.getElementById('deviceInput').value.trim() || 'Werkstatt_P1S';
   dbLogName  = document.getElementById('dblogInput').value.trim() || 'DBLOG';
   lsSet('fhemUrl_bl', fhemUrl); lsSet('deviceName_bl', deviceName); lsSet('dbLogName_bl', dbLogName);
@@ -490,8 +502,11 @@ async function fetchCsrf() {
     const res = await fetch(`${fhemUrl}?XHR=1`, { mode:'cors' });
     const t = res.headers.get('X-FHEM-csrfToken');
     if (t) csrfToken = t;
+    appMode = res.headers.get('X-App-Mode') || '';
+    document.body.classList.toggle('ro', isRO());
   } catch(_) {}
 }
+function isRO() { return appMode === 'ro'; }
 async function fhemRaw(cmd) {
   let res = await fetch(`${fhemUrl}?cmd=${encodeURIComponent(cmd)}&XHR=1${csrfParam()}`, { mode:'cors' });
   if (res.status === 400 || res.status === 403) {      // csrf token expired
@@ -503,6 +518,7 @@ async function fhemRaw(cmd) {
 }
 /* set <device> <args> – FHEM returns an error text or nothing */
 async function fhemCmd(args, okText) {
+  if (isRO()) { toast("Nur ansehen – dieser Link darf nichts schalten", "err"); return false; }
   try {
     const txt = (await fhemRaw(`set ${deviceName} ${args}`)).trim();
     if (txt) { toast(txt, 'err'); return false; }
@@ -571,7 +587,7 @@ async function poll(manual = false) {
   const btn = $('refreshBtn');
   btn.classList.add('spinning');
   try {
-    if (manual) { try { await fhemRaw(`set ${deviceName} refresh`); } catch(_) {} }
+    if (manual && !isRO()) { try { await fhemRaw(`set ${deviceName} refresh`); } catch(_) {} }
     const dev = await fhemDevice(deviceName);
     if (!dev?.Readings) throw new Error('device not found');
     R = dev.Readings;
@@ -605,7 +621,7 @@ function render(dev) {
   setText('infoModel', model || '–');
 
   const conn = str('connection');
-  if (conn === 'connected') setConn('ok', 'Verbunden');
+  if (conn === 'connected') setConn('ok', isRO() ? 'Verbunden · nur ansehen' : 'Verbunden');
   else setConn('err', str('state') === 'no access code' ? 'Kein Access Code' : 'Drucker offline');
 
   // state
@@ -751,6 +767,7 @@ function slotHtml(id, p, isActive) {
     + `</div>`;
 }
 function slotClick(id, empty) {
+  if (isRO()) return;
   if (empty) { toast(`Slot ${id} ist leer`); return; }
   if (isActive()) { toast('Während eines Drucks nicht möglich', 'err'); return; }
   openModal(`Filament ${id === 'ext' ? 'der externen Spule' : 'aus ' + id} laden?`,
