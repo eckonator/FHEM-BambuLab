@@ -718,14 +718,22 @@ function renderCamera() {
   if (!file) return;
   if (t === lastSnapTime) return;
   lastSnapTime = t;
-  // FHEMWEB liefert <modpath>/www/<dir>/<file> unter <fhemUrl>/<dir>/<file> aus
+  // FHEMWEB liefert <modpath>/www/<dir>/<file> unter <fhemUrl>/<dir>/<file> aus.
+  // Ohne Query-Parameter laden (ein Reverse-Proxy lässt evtl. nur cmd/XHR/fwcsrf durch),
+  // Browser-Cache per fetch(no-store) umgehen und das Bild als Blob anzeigen.
   const i = file.indexOf('/www/');
   if (i < 0) { setText('camState', 'snapshotPath liegt nicht unter www/'); return; }
-  const url = `${fhemUrl}/${file.slice(i + 5).split('/').map(encodeURIComponent).join('/')}?nocache=${Date.now()}`;
+  const url = `${fhemUrl}/${file.slice(i + 5).split('/').map(encodeURIComponent).join('/')}`;
   const img = $('camImg');
-  img.onload = () => { img.classList.remove('hidden'); $('camPlaceholder').classList.add('hidden'); };
-  img.onerror = () => setText('camState', 'Bild nicht ladbar');
-  img.src = url;
+  fetch(url, { cache: 'no-store', credentials: 'same-origin' })
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+    .then(b => {
+      const old = img.dataset.blob;
+      img.onload = () => { img.classList.remove('hidden'); $('camPlaceholder').classList.add('hidden'); if (old) URL.revokeObjectURL(old); };
+      img.onerror = () => setText('camState', 'Bild nicht ladbar');
+      img.dataset.blob = img.src = URL.createObjectURL(b);
+    })
+    .catch(e => { lastSnapTime = ''; setText('camState', 'Bild nicht ladbar (' + e.message + ')'); });
 }
 
 function renderAms() {
