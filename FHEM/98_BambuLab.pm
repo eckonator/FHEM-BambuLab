@@ -31,7 +31,7 @@ use Encode ();
 
 use vars qw(%defs %attr %readyfnlist $init_done $readingFnAttributes);
 
-my $BambuLab_VERSION = "1.0.0";
+my $BambuLab_VERSION = "1.0.1";
 my $BambuLab_json;
 
 # serial number prefix => model
@@ -324,9 +324,23 @@ sub BambuLab_DoInit {
   return undef;
 }
 
+# own write instead of DevIo_SimpleWrite: that one logs the data (incl. access code) at verbose 5
 sub BambuLab_SendPacket {
   my ($hash, $type, $body) = @_;
-  DevIo_SimpleWrite($hash, pack("C", $type).BambuLab_remLen(length($body)).$body, 0);
+  my $dev = $hash->{TCPDev};
+  return if(!$dev);
+  my $data = pack("C", $type).BambuLab_remLen(length($body)).$body;
+  Log3 $hash->{NAME}, 5, sprintf("%s: MQTT send type 0x%02X, %d bytes", $hash->{NAME}, $type, length($data));
+  my $off = 0;
+  while($off < length($data)) {
+    my $n = syswrite($dev, $data, length($data) - $off, $off);
+    if(!defined($n)) {
+      next if($!{EAGAIN} || $!{EWOULDBLOCK} || $!{EINTR});
+      Log3 $hash->{NAME}, 3, "$hash->{NAME}: MQTT write failed: $!";
+      return;
+    }
+    $off += $n;
+  }
 }
 
 # explicit close without automatic reconnect (undef, disable, before reconnect)
@@ -979,16 +993,18 @@ sub BambuLab_Set {
     BambuLab_storeSecret($hash, 'accessCode', $arg);
     delete($hash->{helper}{authFail});
     BambuLab_Connect($hash);
-    return undef;
+    return (undef, 1);          # no set event: it would contain the code
 
   } elsif($cmd eq 'cloudLogin') {
     return "usage: set $name cloudLogin <email> [<password>]" if(!defined($arg));
     BambuLab_CloudLogin($hash, $arg, $args[1]);
-    return undef;
+    return (undef, 1);          # no set event: it would contain the password
 
   } elsif($cmd eq 'cloudCode') {
     return "usage: set $name cloudCode <code>" if(!defined($arg) || $arg !~ m/^\d{4,8}$/);
-    return BambuLab_CloudCode($hash, $arg);
+    my $err = BambuLab_CloudCode($hash, $arg);
+    return $err if(defined($err));
+    return (undef, 1);
 
   } elsif($cmd eq 'cloudFetchAccessCode') {
     return "$name: not logged in to the cloud, use set $name cloudLogin first"
